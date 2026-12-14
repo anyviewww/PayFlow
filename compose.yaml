@@ -1,0 +1,56 @@
+x-app: &app
+  build: .
+  image: payflow:dev
+  environment:
+    API_KEY: ${API_KEY:?Set API_KEY in .env}
+    DATABASE_URL: postgresql+asyncpg://payflow:payflow@postgres:5432/payflow
+    RABBIT_URL: amqp://payflow:payflow@rabbitmq:5672/
+    LOCAL_WEBHOOK_HOST: ${LOCAL_WEBHOOK_HOST:-}
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: payflow
+      POSTGRES_PASSWORD: payflow
+      POSTGRES_DB: payflow
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "payflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: payflow
+      RABBITMQ_DEFAULT_PASS: payflow
+    ports: ["127.0.0.1:5672:5672"]
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  migrate:
+    <<: *app
+    command: alembic upgrade head
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    <<: *app
+    command: uvicorn payflow.api:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  consumer:
+    <<: *app
+    command: python -m payflow.worker
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+volumes:
+  pgdata:
+  rabbitdata:

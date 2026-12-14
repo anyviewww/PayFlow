@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!payflow
+!migrations
+!alembic.ini
+**/__pycache__

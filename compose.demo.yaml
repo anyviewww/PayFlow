@@ -1,0 +1,10 @@
+services:
+  consumer:
+    environment:
+      LOCAL_WEBHOOK_HOST: receiver
+    depends_on:
+      receiver: {condition: service_started}
+  receiver:
+    image: payflow:dev
+    pull_policy: never
+    command: python -m payflow.demo
